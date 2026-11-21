@@ -1,0 +1,25 @@
+[project]
+name = "dumplings-agent"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "python-dotenv",
+    "textual",
+    "psycopg[binary]>=3.2",
+    "sentence-transformers>=2.7",
+    "transformers>=4.51,<5",
+]
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[[tool.uv.index]]
+url = "https://uv.agentsmirror.com/pypi/simple"
+default = true

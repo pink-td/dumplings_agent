@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python 3.12 / PostgreSQL 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MEMORY_TEST_POSTGRES_DSN: postgresql://postgres:ci-test@127.0.0.1:5432/dumplings_test
+      HF_HUB_OFFLINE: '1'
+
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_PASSWORD: ci-test
+          POSTGRES_DB: dumplings_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dumplings_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --locked --no-dev
+      - name: Initialize test database
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os
+          from pathlib import Path
+
+          import psycopg
+
+          with psycopg.connect(os.environ["MEMORY_TEST_POSTGRES_DSN"], autocommit=True) as db:
+              db.execute(Path("tools/memory-postgres.sql").read_text(encoding="utf-8"))
+          PY
+      - name: Run unit, pgvector, and TUI workflow tests
+        run: uv run --no-sync python -m unittest discover -s tests -v
