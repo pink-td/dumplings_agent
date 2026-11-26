@@ -35,6 +35,11 @@ Copy-Item .env.example .env
 uv run uvicorn backend.server:app --host 127.0.0.1 --port 8000
 ```
 
+在根目录的 `config.toml` 中选择模型入口，保存后重启项目后端。
+
+- `active_provider = "third_party"` 使用原有 API。已有的 `.env` 地址、模型名和密钥继续生效。
+- `active_provider = "llamacpp"` 使用本机的 `llama-server`。先启动模型服务，默认地址是 `http://127.0.0.1:8080/v1`，模型别名是 `qwen3.5-4b-gguf`。如果启动参数不同，修改同一配置文件里的 `[providers.llamacpp]`。
+
 另开终端，在项目目录运行：
 
 ```powershell

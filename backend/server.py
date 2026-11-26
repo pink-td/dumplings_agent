@@ -1,6 +1,8 @@
 import asyncio
 import json  # 序列化工具结果
 import os  # 读取环境变量
+import tomllib
+from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -14,6 +16,11 @@ from tools.memory import (
 )
 
 load_dotenv()  # 加载本地 .env 配置
+with Path(__file__).resolve().parents[1].joinpath("config.toml").open("rb") as config_file:
+    model_config = tomllib.load(config_file)
+
+active_provider = model_config["active_provider"]
+provider = model_config["providers"][active_provider]
 app = FastAPI()  # 创建后端应用
 
 
@@ -46,8 +53,18 @@ async def chat(request: Chat):  # 异步处理聊天请求
         raise HTTPException(409, str(error)) from error
     except Exception as error:
         raise HTTPException(503, "Could not save question to PostgreSQL") from error
-    if not os.getenv("LLM_API_KEY"):  # 检查 API Key 是否存在
-        raise HTTPException(503, "Set LLM_API_KEY in .env")  # 提示缺少模型密钥
+    base_url = provider["base_url"]
+    model = provider["model"]
+    if active_provider == "third_party":
+        base_url = os.getenv("LLM_BASE_URL", base_url)
+        model = os.getenv("LLM_MODEL", model)
+    base_url = base_url.rstrip("/")
+    headers = {}
+    if api_key_env := provider.get("api_key_env"):
+        api_key = os.getenv(api_key_env)
+        if not api_key:
+            raise HTTPException(503, f"Set {api_key_env} in .env")
+        headers["Authorization"] = f"Bearer {api_key}"
     messages = [
         {
             "role": "system",
@@ -74,7 +91,6 @@ async def chat(request: Chat):  # 异步处理聊天请求
         async with httpx.AsyncClient(
             timeout=90
         ) as client:  # 创建可复用的异步客户端并设置超时
-            base_url = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
             model_options = (
                 {"thinking": {"type": "disabled"}}
                 if urlsplit(base_url).hostname == "api.deepseek.com"
@@ -83,11 +99,9 @@ async def chat(request: Chat):  # 异步处理聊天请求
             for _ in range(8):  # 限制最多八轮模型调用
                 response = await client.post(  # 发送模型推理请求
                     base_url + "/chat/completions",  # 拼接模型接口地址
-                    headers={
-                        "Authorization": f"Bearer {os.environ['LLM_API_KEY']}"
-                    },  # 使用 Bearer 密钥认证
+                    headers=headers,
                     json={
-                        "model": os.getenv("LLM_MODEL", "gpt-4.1-mini"),  # 指定模型名称
+                        "model": model,
                         "messages": messages,
                         **({"tools": [MEMORY_TOOL]} if has_history else {}),
                         **model_options,

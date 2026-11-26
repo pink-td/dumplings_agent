@@ -1,0 +1,12 @@
+# 使用 "llamacpp" 切换到本地模型。
+active_provider = "llamacpp"
+
+[providers.third_party]
+# .env 中已有的 LLM_BASE_URL 和 LLM_MODEL 优先。
+base_url = "https://api.openai.com/v1"
+model = "gpt-4.1-mini"
+api_key_env = "LLM_API_KEY"
+
+[providers.llamacpp]
+base_url = "http://127.0.0.1:8080/v1"
+model = "qwen3.5-4b-gguf"
